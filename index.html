@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NetScan — Network Security Scanner & Firewall Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+/* ══════════════════════════════════════════════════════════
+   DESIGN LANGUAGE: Terminal-Noir — dark industrial grid,
+   phosphor-green accents, monospace precision.
+══════════════════════════════════════════════════════════ */
+:root {
+  --bg0     : #080c0f;
+  --bg1     : #0d1318;
+  --bg2     : #121a20;
+  --bg3     : #1a2530;
+  --border  : #1e3040;
+  --green   : #00ff88;
+  --green2  : #00cc6a;
+  --cyan    : #00d4ff;
+  --amber   : #ffaa00;
+  --red     : #ff3c5c;
+  --dim     : #3a5060;
+  --text    : #b8d0dc;
+  --texthi  : #e8f4f8;
+  --mono    : 'Share Tech Mono', monospace;
+  --sans    : 'Rajdhani', sans-serif;
+  --glow    : 0 0 8px #00ff8866;
+  --glow2   : 0 0 20px #00ff8833;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--sans);
+  background: var(--bg0);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Scanline overlay */
+body::before {
+  content:'';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,255,136,.018) 2px,
+    rgba(0,255,136,.018) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ── Grid background ── */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0,212,255,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+main { position: relative; z-index: 1; }
+
+/* ═══════════════ HEADER ═══════════════ */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 32px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, var(--bg1), var(--bg0));
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.logo-icon {
+  width: 42px; height: 42px;
+  border: 1.5px solid var(--green);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--glow);
+  animation: pulse 3s ease infinite;
+}
+
+@keyframes pulse {
+  0%,100% { box-shadow: var(--glow); }
+  50%      { box-shadow: var(--glow2), 0 0 40px #00ff8811; }
+}
+
+.logo-icon svg { fill: var(--green); }
+
+.logo-text { line-height: 1.1; }
+.logo-text h1 { font-size: 22px; font-weight: 700; color: var(--texthi); letter-spacing: 2px; }
+.logo-text span { font-family: var(--mono); font-size: 11px; color: var(--green2); letter-spacing: 3px; }
+
+.header-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--green);
+}
+
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: blink 1.4s step-end infinite;
+}
+
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ═══════════════ TABS ═══════════════ */
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  padding: 0 32px;
+  background: var(--bg1);
+}
+
+.tab {
+  padding: 14px 24px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--dim);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all .25s;
+  background: none;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+}
+
+.tab:hover  { color: var(--text); }
+.tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+/* ═══════════════ LAYOUT ═══════════════ */
+.layout { display: grid; grid-template-columns: 340px 1fr; min-height: calc(100vh - 120px); }
+.sidebar { border-right: 1px solid var(--border); padding: 24px; background: var(--bg1); }
+.content { padding: 24px; }
+
+/* ═══════════════ PANELS ═══════════════ */
+.panel {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  text-transform: uppercase;
+}
+
+.panel-body { padding: 16px; }
+
+/* ═══════════════ FORM ELEMENTS ═══════════════ */
+label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--dim);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+input, select, textarea {
+  width: 100%;
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--texthi);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 9px 12px;
+  margin-bottom: 14px;
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+  appearance: none;
+}
+
+input:focus, select:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px #00ff8820;
+}
+
+select option { background: var(--bg1); }
+
+/* ═══════════════ BUTTONS ═══════════════ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 3px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: none;
+  transition: all .2s;
+}
+
+.btn-primary {
+  background: var(--green);
+  color: #000;
+  width: 100%;
+  justify-content: center;
+}
+
+.btn-primary:hover { background: var(--green2); box-shadow: var(--glow); }
+.btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+
+.btn-danger {
+  background: transparent;
+  border: 1px solid var(--red);
+  color: var(--red);
+  padding: 5px 12px;
+  font-size: 11px;
+}
+
+.btn-danger:hover { background: var(--red); color: #fff; }
+
+.btn-secondary {
+  background: transparent;
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+}
+
+.btn-secondary:hover { background: var(--cyan); color: #000; }
+
+.btn-sm { padding: 6px 14px; font-size: 11px; }
+
+/* ═══════════════ SCAN RESULTS TABLE ═══════════════ */
+.results-wrap { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+thead th {
+  text-align: left;
+  padding: 10px 14px;
+  background: var(--bg3);
+  color: var(--cyan);
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+
+tbody tr {
+  border-bottom: 1px solid var(--border);
+  transition: background .15s;
+}
+
+tbody tr:hover { background: var(--bg3); }
+
+tbody td { padding: 9px 14px; color: var(--text); }
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  font-weight: 700;
+}
+
+.badge-open   { background: #00ff8822; color: var(--green);  border: 1px solid #00ff8844; }
+.badge-closed { background: #ff3c5c22; color: var(--red);    border: 1px solid #ff3c5c44; }
+.badge-filtered { background: #ffaa0022; color: var(--amber); border: 1px solid #ffaa0044; }
+.badge-allow  { background: #00ff8822; color: var(--green);  border: 1px solid #00ff8844; }
+.badge-deny   { background: #ff3c5c22; color: var(--red);    border: 1px solid #ff3c5c44; }
+
+/* ═══════════════ PROGRESS / STATUS ═══════════════ */
+.scan-progress {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg3);
+  border: 1px solid var(--green);
+  border-radius: 3px;
+  margin-bottom: 16px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--green);
+}
+
+.scan-progress.visible { display: flex; }
+
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ═══════════════ HOST CARD ═══════════════ */
+.host-card {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.host-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--border);
+}
+
+.host-ip { font-family: var(--mono); font-size: 15px; color: var(--cyan); }
+.host-name { font-size: 11px; color: var(--dim); margin-top: 2px; }
+.host-state-up   { color: var(--green); font-family: var(--mono); font-size: 11px; }
+.host-state-down { color: var(--red); font-family: var(--mono); font-size: 11px; }
+
+/* ═══════════════ FIREWALL DIAGRAM ═══════════════ */
+#fw-diagram {
+  width: 100%;
+  height: 320px;
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.diagram-svg { width: 100%; height: 100%; }
+
+/* ═══════════════ FIREWALL RULE ROWS ═══════════════ */
+.rule-row {
+  display: grid;
+  grid-template-columns: 28px 80px 1fr 1fr 1fr 70px 70px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg0);
+  border-radius: 3px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  transition: border-color .2s;
+}
+
+.rule-row:hover { border-color: var(--dim); }
+.rule-num { color: var(--dim); font-size: 10px; }
+
+/* ═══════════════ SIMULATION RESULT ═══════════════ */
+.sim-result {
+  padding: 14px 16px;
+  border-radius: 3px;
+  border: 1px solid;
+  font-family: var(--mono);
+  font-size: 13px;
+  margin-top: 12px;
+}
+
+.sim-allow { border-color: var(--green); background: #00ff8810; color: var(--green); }
+.sim-deny  { border-color: var(--red);   background: #ff3c5c10; color: var(--red); }
+
+/* ═══════════════ EMPTY STATE ═══════════════ */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 60px 20px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: center;
+}
+
+.empty svg { opacity: .3; }
+
+/* ═══════════════ TABS PAGE SECTIONS ═══════════════ */
+.tab-section { display: none; }
+.tab-section.active { display: grid; grid-template-columns: 340px 1fr; min-height: calc(100vh - 120px); }
+.tab-section.active.full { display: block; }
+
+/* ═══════════════ SCROLLBAR ═══════════════ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg0); }
+::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 3px; }
+
+/* ═══════════════ MISC ═══════════════ */
+.mono { font-family: var(--mono); }
+.text-green { color: var(--green); }
+.text-red   { color: var(--red); }
+.text-amber { color: var(--amber); }
+.text-cyan  { color: var(--cyan); }
+.text-dim   { color: var(--dim); }
+.mt-12 { margin-top: 12px; }
+.mb-0  { margin-bottom: 0; }
+hr.divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+
+/* tag strip */
+.tag {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+  margin: 2px;
+}
+
+/* section heading inside content */
+.section-head {
+  font-size: 11px;
+  font-family: var(--mono);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 14px;
+}
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ═══════════════════════ HEADER ═══════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/>
+        <path d="M1 12C1 5.93 5.93 1 12 1v2C7.04 3 3 7.04 3 12H1zm22 0c0 6.07-4.93 11-11 11v-2c4.96 0 9-4.04 9-9h2z"/>
+      </svg>
+    </div>
+    <div class="logo-text">
+      <h1>NETSCAN</h1>
+      <span>NETWORK SECURITY SCANNER</span>
+    </div>
+  </div>
+  <div class="header-status">
+    <div class="status-dot"></div>
+    <span id="header-clock">--:--:--</span>
+    &nbsp;|&nbsp; SYSTEM ONLINE
+  </div>
+</header>
+
+<!-- ═══════════════════════ TABS ═══════════════════════ -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('scanner')">⬡ Scanner</button>
+  <button class="tab" onclick="switchTab('firewall')">⬡ Firewall Rules</button>
+  <button class="tab" onclick="switchTab('simulate')">⬡ Traffic Simulator</button>
+</div>
+
+<!-- ═══════════════════════ TAB: SCANNER ═══════════════════════ -->
+<section class="tab-section active" id="tab-scanner">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">// Scan Configuration</div>
+      </div>
+      <div class="panel-body">
+        <label>Target IP / Hostname</label>
+        <input type="text" id="target" value="127.0.0.1" placeholder="e.g. 192.168.1.0/24"/>
+
+        <label>Scan Type</label>
+        <select id="scan-type">
+          <option value="full_connect">Full Connect (TCP)</option>
+          <option value="tcp_syn">TCP SYN (Stealth)</option>
+          <option value="udp">UDP Scan</option>
+          <option value="version">Version Detection</option>
+          <option value="ping">Ping Sweep (No Port)</option>
+        </select>
+
+        <label>Port Range</label>
+        <input type="text" id="port-range" value="1-1024" placeholder="e.g. 22,80,443 or 1-65535"/>
+
+        <button class="btn btn-primary" id="scan-btn" onclick="startScan()">
+          ▶ START SCAN
+        </button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">// Quick Reference</div>
+      </div>
+      <div class="panel-body" style="font-family:var(--mono);font-size:11px;line-height:1.9;">
+        <span class="text-green">22</span> SSH &nbsp;&nbsp;
+        <span class="text-green">25</span> SMTP<br/>
+        <span class="text-cyan">53</span> DNS &nbsp;&nbsp;
+        <span class="text-cyan">80</span> HTTP<br/>
+        <span class="text-amber">443</span> HTTPS &nbsp;
+        <span class="text-amber">3306</span> MySQL<br/>
+        <span class="text-dim">3389</span> RDP &nbsp;&nbsp;
+        <span class="text-dim">8080</span> HTTP-Alt
+      </div>
+    </div>
+  </aside>
+
+  <!-- Content -->
+  <div class="content">
+    <div class="scan-progress" id="scan-progress">
+      <div class="spinner"></div>
+      <span id="scan-msg">Initializing scan engine…</span>
+    </div>
+
+    <div id="scan-output">
+      <div class="empty">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <div>No scan results yet.</div>
+        <div class="text-dim">Configure target and press START SCAN.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════ TAB: FIREWALL ═══════════════════════ -->
+<section class="tab-section" id="tab-firewall">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">// Add Rule</div>
+      </div>
+      <div class="panel-body">
+        <label>Action</label>
+        <select id="fw-action">
+          <option value="allow">Allow</option>
+          <option value="deny">Deny</option>
+        </select>
+
+        <label>IP Address (* = any)</label>
+        <input type="text" id="fw-ip" value="*" placeholder="e.g. 192.168.1.100"/>
+
+        <label>Port (* = any)</label>
+        <input type="text" id="fw-port" value="*" placeholder="e.g. 80"/>
+
+        <label>Protocol</label>
+        <select id="fw-proto">
+          <option value="any">Any</option>
+          <option value="tcp">TCP</option>
+          <option value="udp">UDP</option>
+          <option value="icmp">ICMP</option>
+        </select>
+
+        <label>Direction</label>
+        <select id="fw-dir">
+          <option value="both">Both</option>
+          <option value="inbound">Inbound</option>
+          <option value="outbound">Outbound</option>
+        </select>
+
+        <label>Description (optional)</label>
+        <input type="text" id="fw-desc" placeholder="e.g. Block Telnet"/>
+
+        <button class="btn btn-primary" onclick="addRule()">+ ADD RULE</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Content -->
+  <div class="content">
+    <p class="section-head">// Active Firewall Rules &nbsp;(priority top→bottom)</p>
+
+    <!-- Flow diagram -->
+    <div id="fw-diagram" class="mb-0" style="margin-bottom:20px;">
+      <svg class="diagram-svg" id="fw-svg" viewBox="0 0 800 300" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L8,3 z" fill="#00d4ff"/>
+          </marker>
+          <marker id="arr-r" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L8,3 z" fill="#ff3c5c"/>
+          </marker>
+        </defs>
+        <!-- Static diagram rendered by JS -->
+      </svg>
+    </div>
+
+    <div id="rules-list">
+      <div class="empty">
+        <div>No rules defined yet.</div>
+        <div class="text-dim">All traffic is allowed by default.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════ TAB: SIMULATOR ═══════════════════════ -->
+<section class="tab-section" id="tab-simulate">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">// Packet Definition</div>
+      </div>
+      <div class="panel-body">
+        <label>Source IP</label>
+        <input type="text" id="sim-ip" value="192.168.1.100"/>
+
+        <label>Destination Port</label>
+        <input type="text" id="sim-port" value="80"/>
+
+        <label>Protocol</label>
+        <select id="sim-proto">
+          <option value="tcp">TCP</option>
+          <option value="udp">UDP</option>
+          <option value="icmp">ICMP</option>
+        </select>
+
+        <label>Direction</label>
+        <select id="sim-dir">
+          <option value="inbound">Inbound</option>
+          <option value="outbound">Outbound</option>
+        </select>
+
+        <button class="btn btn-primary" onclick="simulateTraffic()">▶ SIMULATE</button>
+
+        <hr class="divider"/>
+
+        <label style="margin-top:8px;">Bulk Test (JSON array)</label>
+        <textarea id="sim-bulk" rows="5" style="font-size:11px;resize:vertical;"
+          placeholder='[{"ip":"10.0.0.1","port":22,"protocol":"tcp","direction":"inbound"}]'></textarea>
+        <button class="btn btn-secondary btn-sm mt-12" onclick="simulateBulk()" style="width:100%;justify-content:center;">▶ RUN BULK</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Content -->
+  <div class="content">
+    <p class="section-head">// Simulation Results</p>
+
+    <!-- visual path diagram -->
+    <div id="sim-diagram" style="width:100%;height:200px;background:var(--bg0);border:1px solid var(--border);border-radius:4px;margin-bottom:20px;display:flex;align-items:center;justify-content:center;">
+      <svg id="sim-svg" viewBox="0 0 760 180" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+        <!-- drawn by JS -->
+      </svg>
+    </div>
+
+    <div id="sim-output">
+      <div class="empty">
+        <div>Configure a packet and press Simulate.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+// ════════════════════════════════════════════════════════════
+// GLOBAL STATE
+// ════════════════════════════════════════════════════════════
+const API = '';   // same origin when served by Flask; change to 'http://localhost:5000' for dev
+
+// ── Local-only firewall rules (no backend needed for demo) ──
+let localRules = [];
+let ruleCounter = 1;
+
+// ════════════════════════════════════════════════════════════
+// CLOCK
+// ════════════════════════════════════════════════════════════
+setInterval(() => {
+  const now = new Date();
+  document.getElementById('header-clock').textContent =
+    now.toTimeString().slice(0,8);
+}, 1000);
+
+// ════════════════════════════════════════════════════════════
+// TABS
+// ════════════════════════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    const tabs = ['scanner','firewall','simulate'];
+    t.classList.toggle('active', tabs[i]===name);
+  });
+  document.querySelectorAll('.tab-section').forEach(s=>{
+    s.classList.remove('active');
+  });
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+// ════════════════════════════════════════════════════════════
+// SCANNER  (tries backend, falls back to mock)
+// ════════════════════════════════════════════════════════════
+let scanJobId = null;
+let scanPollTimer = null;
+
+async function startScan() {
+  const target    = document.getElementById('target').value.trim();
+  const scanType  = document.getElementById('scan-type').value;
+  const portRange = document.getElementById('port-range').value.trim();
+
+  if (!target) { alert('Please enter a target.'); return; }
+
+  const btn = document.getElementById('scan-btn');
+  btn.disabled = true;
+  showProgress('Connecting to scan engine…');
+  document.getElementById('scan-output').innerHTML = '';
+
+  try {
+    const resp = await fetchWithTimeout(`${API}/api/scan/start`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({target, scan_type: scanType, port_range: portRange}),
+    }, 4000);
+
+    if (!resp.ok) throw new Error('Backend error');
+    const data = await resp.json();
+    scanJobId = data.job_id;
+    pollScan();
+  } catch {
+    // Backend unavailable — run mock scan for demonstration
+    runMockScan(target, scanType, portRange);
+  }
+}
+
+function showProgress(msg) {
+  const el = document.getElementById('scan-progress');
+  el.classList.add('visible');
+  document.getElementById('scan-msg').textContent = msg;
+}
+
+function hideProgress() {
+  document.getElementById('scan-progress').classList.remove('visible');
+}
+
+function pollScan() {
+  scanPollTimer = setInterval(async () => {
+    try {
+      const resp = await fetch(`${API}/api/scan/status/${scanJobId}`);
+      const data = await resp.json();
+      if (data.status === 'done') {
+        clearInterval(scanPollTimer);
+        hideProgress();
+        document.getElementById('scan-btn').disabled = false;
+        renderScanResults(data.result);
+      } else if (data.status === 'error') {
+        clearInterval(scanPollTimer);
+        hideProgress();
+        document.getElementById('scan-btn').disabled = false;
+        document.getElementById('scan-output').innerHTML =
+          `<div class="sim-result sim-deny">Scan error: ${data.result?.error||'Unknown'}</div>`;
+      } else {
+        document.getElementById('scan-msg').textContent = 'Scanning… (this may take a moment)';
+      }
+    } catch { clearInterval(scanPollTimer); runMockScan(); }
+  }, 1500);
+}
+
+// ── Mock scan for demo when backend not running ──────────────
+function runMockScan(target, scanType, portRange) {
+  showProgress('Running demo scan (backend not available)…');
+  setTimeout(() => {
+    hideProgress();
+    document.getElementById('scan-btn').disabled = false;
+
+    const mockData = {
+      timestamp: new Date().toISOString(),
+      target: target || '127.0.0.1',
+      scan_type: scanType || 'full_connect',
+      hosts: [
+        {
+          ip: target || '127.0.0.1',
+          hostname: 'localhost',
+          state: 'up',
+          ports: [
+            {port:22,  protocol:'tcp', state:'open',   service:'ssh',   product:'OpenSSH', version:'8.9'},
+            {port:80,  protocol:'tcp', state:'open',   service:'http',  product:'nginx',   version:'1.24'},
+            {port:443, protocol:'tcp', state:'open',   service:'https', product:'nginx',   version:'1.24'},
+            {port:3306,protocol:'tcp', state:'filtered',service:'mysql', product:'',        version:''},
+            {port:8080,protocol:'tcp', state:'open',   service:'http-proxy',product:'',    version:''},
+            {port:23,  protocol:'tcp', state:'closed', service:'telnet',product:'',        version:''},
+          ]
+        }
+      ]
+    };
+    renderScanResults(mockData);
+  }, 2200);
+}
+
+function renderScanResults(data) {
+  if (!data || data.error) {
+    document.getElementById('scan-output').innerHTML =
+      `<div class="sim-result sim-deny">Error: ${data?.error||'No data'}</div>`;
+    return;
+  }
+
+  let html = `
+    <div style="display:flex;gap:20px;margin-bottom:16px;font-family:var(--mono);font-size:11px;color:var(--dim);">
+      <span>TARGET: <span class="text-cyan">${data.target}</span></span>
+      <span>TYPE: <span class="text-amber">${data.scan_type}</span></span>
+      <span>HOSTS: <span class="text-green">${data.hosts.length}</span></span>
+      <span>TIME: ${new Date(data.timestamp).toLocaleTimeString()}</span>
+    </div>
+  `;
+
+  if (!data.hosts.length) {
+    html += `<div class="empty"><div>No hosts found.</div></div>`;
+  }
+
+  data.hosts.forEach(host => {
+    const stateClass = host.state === 'up' ? 'host-state-up' : 'host-state-down';
+    html += `
+      <div class="host-card">
+        <div class="host-card-header">
+          <div>
+            <div class="host-ip">${host.ip}</div>
+            <div class="host-name">${host.hostname !== host.ip ? host.hostname : ''}</div>
+          </div>
+          <span class="${stateClass}">● ${host.state.toUpperCase()}</span>
+        </div>
+        <div class="results-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Port</th><th>Protocol</th><th>State</th>
+                <th>Service</th><th>Product / Version</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${host.ports.length ? host.ports.map(p => `
+                <tr>
+                  <td class="mono text-cyan">${p.port}</td>
+                  <td class="mono">${p.protocol.toUpperCase()}</td>
+                  <td><span class="badge badge-${p.state}">${p.state}</span></td>
+                  <td>${p.service||'—'}</td>
+                  <td class="text-dim">${[p.product,p.version].filter(Boolean).join(' ')||'—'}</td>
+                </tr>
+              `).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--dim);padding:20px;">No ports in range.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  });
+
+  document.getElementById('scan-output').innerHTML = html;
+}
+
+// ════════════════════════════════════════════════════════════
+// FIREWALL RULES
+// ════════════════════════════════════════════════════════════
+function addRule() {
+  const rule = {
+    id       : ruleCounter++,
+    action   : document.getElementById('fw-action').value,
+    ip       : document.getElementById('fw-ip').value.trim() || '*',
+    port     : document.getElementById('fw-port').value.trim() || '*',
+    protocol : document.getElementById('fw-proto').value,
+    direction: document.getElementById('fw-dir').value,
+    desc     : document.getElementById('fw-desc').value.trim(),
+    created_at: new Date().toISOString(),
+  };
+  localRules.push(rule);
+  renderRules();
+  renderFWDiagram();
+
+  // Also try backend
+  tryPost('/api/firewall/rules', rule).catch(()=>{});
+}
+
+function deleteRule(id) {
+  localRules = localRules.filter(r => r.id !== id);
+  renderRules();
+  renderFWDiagram();
+  tryDelete(`/api/firewall/rules/${id}`).catch(()=>{});
+}
+
+function renderRules() {
+  const container = document.getElementById('rules-list');
+  if (!localRules.length) {
+    container.innerHTML = `<div class="empty"><div>No rules defined yet.</div><div class="text-dim">All traffic is allowed by default.</div></div>`;
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="rule-row" style="background:var(--bg3);border-color:var(--dim);">
+      <span class="text-dim" style="font-size:10px;font-family:var(--mono);">#</span>
+      <span class="text-dim" style="font-size:10px;font-family:var(--mono);">ACTION</span>
+      <span class="text-dim" style="font-size:10px;font-family:var(--mono);">IP</span>
+      <span class="text-dim" style="font-size:10px;font-family:var(--mono);">PORT</span>
+      <span class="text-dim" style="font-size:10px;font-family:var(--mono);">PROTOCOL</span>
+      <span class="text-dim" style="font-size:10px;font-family:var(--mono);">DIRECTION</span>
+      <span></span>
+    </div>
+    ${localRules.map((r,i)=>`
+      <div class="rule-row">
+        <span class="rule-num">${i+1}</span>
+        <span class="badge ${r.action==='allow'?'badge-allow':'badge-deny'}">${r.action.toUpperCase()}</span>
+        <span class="mono text-cyan">${r.ip}</span>
+        <span class="mono">${r.port}</span>
+        <span class="mono text-amber">${r.protocol}</span>
+        <span class="mono text-dim">${r.direction}</span>
+        <button class="btn btn-danger" onclick="deleteRule(${r.id})">✕ DEL</button>
+      </div>
+    `).join('')}
+  `;
+}
+
+function renderFWDiagram() {
+  const svg = document.getElementById('fw-svg');
+  const W = 800, H = 300;
+  const nodeW = 100, nodeH = 44;
+  const padding = 60;
+
+  const nodes = [
+    {label:'INTERNET', x:padding, y:H/2-22, color:'#00d4ff'},
+    {label:'FIREWALL', x:W/2-50,  y:H/2-22, color:'#ffaa00'},
+    {label:'HOST',     x:W-padding-nodeW, y:H/2-22, color:'#00ff88'},
+  ];
+
+  // Arrows with rule summary
+  const allowCount = localRules.filter(r=>r.action==='allow').length;
+  const denyCount  = localRules.filter(r=>r.action==='deny').length;
+
+  let lines = '';
+  // Internet → Firewall
+  lines += arrow(nodes[0].x+nodeW, H/2, nodes[1].x, H/2, '#00d4ff', 'TRAFFIC');
+  // Firewall → Host (conditional)
+  const passColor = denyCount>0 ? '#ffaa00' : '#00ff88';
+  const passLabel = denyCount>0 ? `ALLOW:${allowCount} DENY:${denyCount}` : 'ALL ALLOWED';
+  lines += arrow(nodes[1].x+nodeW, H/2, nodes[2].x, H/2, passColor, passLabel);
+
+  // Rule chips
+  let chips = '';
+  const maxChips = 4;
+  localRules.slice(0,maxChips).forEach((r,i)=>{
+    const cy = 44 + i*44;
+    const col = r.action==='allow'?'#00ff88':'#ff3c5c';
+    chips += `
+      <rect x="${W/2-90}" y="${cy}" width="180" height="32" rx="3"
+        fill="${col}18" stroke="${col}" stroke-width="1"/>
+      <text x="${W/2}" y="${cy+20}" text-anchor="middle" fill="${col}"
+        font-family="'Share Tech Mono',monospace" font-size="11">
+        ${r.action.toUpperCase()} ${r.ip}:${r.port}/${r.protocol}
+      </text>
+    `;
+  });
+  if (localRules.length > maxChips) {
+    chips += `<text x="${W/2}" y="${44+maxChips*44+16}" text-anchor="middle" fill="#3a5060"
+      font-family="'Share Tech Mono',monospace" font-size="10">
+      +${localRules.length-maxChips} more rules…
+    </text>`;
+  }
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr"   markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#00d4ff"/></marker>
+      <marker id="arr-g" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#00ff88"/></marker>
+      <marker id="arr-a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#ffaa00"/></marker>
+    </defs>
+    ${lines}
+    ${chips}
+    ${nodes.map(n=>`
+      <rect x="${n.x}" y="${n.y}" width="${nodeW}" height="${nodeH}" rx="4"
+        fill="#121a20" stroke="${n.color}" stroke-width="1.5"/>
+      <text x="${n.x+nodeW/2}" y="${n.y+26}" text-anchor="middle" fill="${n.color}"
+        font-family="'Share Tech Mono',monospace" font-size="12" font-weight="bold">
+        ${n.label}
+      </text>
+    `).join('')}
+  `;
+}
+
+function arrow(x1,y1,x2,y2,color,label) {
+  const mid = (x1+x2)/2;
+  const markerId = color==='#00ff88'?'arr-g':(color==='#ffaa00'?'arr-a':'arr');
+  return `
+    <line x1="${x1}" y1="${y1}" x2="${x2-8}" y2="${y2}"
+      stroke="${color}" stroke-width="1.5" marker-end="url(#${markerId})" stroke-dasharray="5,3"/>
+    <text x="${mid}" y="${y1-10}" text-anchor="middle" fill="${color}"
+      font-family="'Share Tech Mono',monospace" font-size="10">${label}</text>
+  `;
+}
+
+// ════════════════════════════════════════════════════════════
+// TRAFFIC SIMULATOR
+// ════════════════════════════════════════════════════════════
+function simulateTraffic() {
+  const pkt = {
+    ip       : document.getElementById('sim-ip').value.trim(),
+    port     : document.getElementById('sim-port').value.trim(),
+    protocol : document.getElementById('sim-proto').value,
+    direction: document.getElementById('sim-dir').value,
+  };
+  const result = evaluateLocally([pkt]);
+  renderSimResults(result);
+  renderSimDiagram(pkt, result[0]);
+}
+
+function simulateBulk() {
+  let packets = [];
+  try {
+    packets = JSON.parse(document.getElementById('sim-bulk').value);
+  } catch {
+    alert('Invalid JSON in bulk field.'); return;
+  }
+  const result = evaluateLocally(packets);
+  renderSimResults(result);
+  if (result.length) renderSimDiagram(packets[0], result[0]);
+}
+
+function evaluateLocally(packets) {
+  return packets.map(pkt => {
+    for (let i = 0; i < localRules.length; i++) {
+      const r = localRules[i];
+      const ipMatch    = r.ip==='*' || r.ip===pkt.ip;
+      const portMatch  = r.port==='*' || String(r.port)===String(pkt.port);
+      const protoMatch = r.protocol==='any' || r.protocol.toLowerCase()===pkt.protocol.toLowerCase();
+      const dirMatch   = r.direction==='both' || r.direction===pkt.direction;
+      if (ipMatch && portMatch && protoMatch && dirMatch) {
+        return { packet:pkt, action:r.action, matched_rule:i, rule:r,
+          reason:`Matched rule #${i+1}: ${r.action.toUpperCase()} ${r.protocol} ${r.ip}:${r.port}` };
+      }
+    }
+    return { packet:pkt, action:'allow', matched_rule:null, rule:null,
+      reason:'No rule matched – default ALLOW' };
+  });
+}
+
+function renderSimResults(results) {
+  let html = '';
+  results.forEach((r, i) => {
+    const cls = r.action==='allow' ? 'sim-allow' : 'sim-deny';
+    const icon = r.action==='allow' ? '✓' : '✗';
+    html += `
+      <div class="sim-result ${cls}" style="margin-bottom:10px;">
+        <div style="font-size:16px;margin-bottom:6px;">${icon} ${r.action.toUpperCase()}</div>
+        <div style="font-size:11px;opacity:.8;">${r.reason}</div>
+        <div style="margin-top:8px;font-size:11px;color:var(--dim);">
+          Packet: ${r.packet.ip} → port ${r.packet.port}/${r.packet.protocol} (${r.packet.direction})
+        </div>
+      </div>
+    `;
+  });
+  document.getElementById('sim-output').innerHTML = html || '<div class="empty"><div>No results.</div></div>';
+}
+
+function renderSimDiagram(pkt, result) {
+  const svg = document.getElementById('sim-svg');
+  const color = result.action==='allow' ? '#00ff88' : '#ff3c5c';
+  const dashArray = result.action==='allow' ? 'none' : '8,4';
+  const label = result.action==='allow' ? '✓ ALLOWED' : '✗ BLOCKED';
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="sim-arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L8,3 z" fill="${color}"/>
+      </marker>
+    </defs>
+    <!-- Source -->
+    <rect x="20" y="65" width="130" height="50" rx="4" fill="#121a20" stroke="#00d4ff" stroke-width="1.5"/>
+    <text x="85" y="94" text-anchor="middle" fill="#00d4ff" font-family="'Share Tech Mono',monospace" font-size="11">SOURCE</text>
+    <text x="85" y="108" text-anchor="middle" fill="#3a5060" font-family="'Share Tech Mono',monospace" font-size="10">${pkt.ip}</text>
+
+    <!-- Arrow 1 -->
+    <line x1="150" y1="90" x2="290" y2="90" stroke="${color}" stroke-width="1.5"
+      marker-end="url(#sim-arr)" stroke-dasharray="${dashArray}"/>
+    <text x="220" y="80" text-anchor="middle" fill="${color}" font-family="'Share Tech Mono',monospace" font-size="10">
+      :${pkt.port}/${pkt.protocol}
+    </text>
+
+    <!-- Firewall box -->
+    <rect x="300" y="55" width="160" height="70" rx="4" fill="#121a20" stroke="#ffaa00" stroke-width="1.5"/>
+    <text x="380" y="86" text-anchor="middle" fill="#ffaa00" font-family="'Share Tech Mono',monospace" font-size="12" font-weight="bold">FIREWALL</text>
+    <text x="380" y="104" text-anchor="middle" fill="${color}" font-family="'Share Tech Mono',monospace" font-size="11">${label}</text>
+
+    <!-- Arrow 2 -->
+    <line x1="460" y1="90" x2="600" y2="90" stroke="${color}" stroke-width="1.5"
+      marker-end="url(#sim-arr)" stroke-dasharray="${result.action==='allow'?'none':'8,4'}"/>
+
+    <!-- Destination -->
+    <rect x="608" y="65" width="130" height="50" rx="4" fill="#121a20"
+      stroke="${color}" stroke-width="1.5"/>
+    <text x="673" y="94" text-anchor="middle" fill="${color}" font-family="'Share Tech Mono',monospace" font-size="11">DESTINATION</text>
+    <text x="673" y="108" text-anchor="middle" fill="#3a5060" font-family="'Share Tech Mono',monospace" font-size="10">
+      ${result.action==='allow'?'REACHED':'DROPPED'}
+    </text>
+  `;
+}
+
+// ════════════════════════════════════════════════════════════
+// HELPERS
+// ════════════════════════════════════════════════════════════
+async function fetchWithTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, {...opts, signal: ctrl.signal});
+}
+
+async function tryPost(url, body) {
+  return fetch(API+url, { method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+}
+
+async function tryDelete(url) {
+  return fetch(API+url, { method:'DELETE' });
+}
+
+// ════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════
+renderFWDiagram();
+renderRules();
+</script>
+</body>
+</html>
